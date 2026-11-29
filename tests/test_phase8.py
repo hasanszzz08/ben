@@ -392,3 +392,46 @@ class TestCrossDeviceSecurityAndSync:
 
         after_revoke = await client.get("/api/sync/export", headers={"X-Device-Token": token})
         assert after_revoke.status_code == 403
+
+
+# ===========================================================================
+# 6. Command Center UI Serving & Static Assets Integration
+# ===========================================================================
+
+class TestCommandCenterUI:
+    @pytest.mark.asyncio
+    async def test_ui_and_modular_static_assets_served(self, client):
+        root = await client.get("/")
+        assert root.status_code == 200
+        html = root.text
+        assert "Hello, I'm BEN." in html
+        assert "Your intelligence. Your technology. Your control." in html
+        assert "/static/css/ben-os.css" in html
+        assert "/static/js/ben-app.js" in html
+
+        for asset in (
+            "/static/css/ben-os.css",
+            "/static/js/ben-orb.js",
+            "/static/js/ben-markdown.js",
+            "/static/js/ben-app.js",
+        ):
+            r = await client.get(asset)
+            assert r.status_code == 200, f"Asset missing: {asset}"
+
+        from ben.config import settings
+        if settings.api_key:
+            assert settings.api_key not in html
+
+    @pytest.mark.asyncio
+    async def test_chat_config_profile_and_tools_endpoints(self, client):
+        cfg = await client.get("/api/chat/config")
+        assert cfg.status_code == 200
+        assert "available_models" in cfg.json()
+
+        prof = await client.get("/api/chat/profile")
+        assert prof.status_code == 200
+
+        tools = await client.get("/api/chat/tools")
+        assert tools.status_code == 200
+        assert len(tools.json()["tools"]) >= 1
+

@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#04060f" />
+  <title>BEN — Personal AI Operating System</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="/static/css/ben-os.css?v=20261129" />
+</head>
+<body>
+  <!-- Deep-Space Atmospheric Layer + Starfield Canvas -->
+  <div class="space-bg" aria-hidden="true"></div>
+  <canvas id="space-canvas" aria-hidden="true"></canvas>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+
+  <!-- Main Application Shell -->
+  <div class="os-shell" id="os-shell">
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         LEFT COMMAND SIDEBAR
+    ═══════════════════════════════════════════════════════════════ -->
+    <aside class="sidebar" id="sidebar" aria-label="BEN Navigation Sidebar">
+      <div class="sidebar-top">
+        <div class="brand-lockup" id="brand-home" role="button" tabindex="0" title="Return to BEN Chat">
+          <div class="brand-core-badge">B</div>
+          <div class="brand-meta">
+            <span class="brand-name">BEN</span>
+            <span class="brand-sub">AI Command OS</span>
+          </div>
+        </div>
+        <button class="icon-btn" id="desktop-collapse-btn" title="Collapse / Expand Sidebar" aria-label="Toggle Sidebar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <line x1="9" y1="3" x2="9" y2="21" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Primary Actions: New Chat & Search Conversations -->
+      <div class="sidebar-actions">
+        <button class="btn-new-chat" id="new-chat-btn" title="Start Fresh Conversation">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          <span class="sidebar-hide-collapsed">New Chat</span>
+        </button>
+
+        <div class="search-box sidebar-hide-collapsed">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input type="search" id="search-sessions-input" class="search-input" placeholder="Search conversations…" aria-label="Search conversations" />
+        </div>
+      </div>
+
+      <!-- Command Modules Navigation -->
+      <nav class="sidebar-nav" aria-label="Command Modules">
+        <button class="sidebar-nav-item active" data-view="chat" title="Chat">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          <span class="sidebar-hide-collapsed">Chat</span>
+        </button>
+        <button class="sidebar-nav-item" data-view="projects" title="Projects">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 2 7 12 12 22 7 12 2" />
+            <polyline points="2 17 12 22 22 17" />
+            <polyline points="2 12 12 17 22 12" />
+          </svg>
+          <span class="sidebar-hide-collapsed">Projects</span>
+        </button>
+        <button class="sidebar-nav-item" data-view="memory" title="Memory">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a4 4 0 0 1 4 4v1a3 3 0 0 1 2 5.24A4 4 0 0 1 16 19v1a2 2 0 0 1-4 0v-1a4 4 0 0 1-2-6.76A3 3 0 0 1 8 7V6a4 4 0 0 1 4-4z" />
+          </svg>
+          <span class="sidebar-hide-collapsed">Memory</span>
+        </button>
+        <button class="sidebar-nav-item" data-view="tools" title="Tools">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+          </svg>
+          <span class="sidebar-hide-collapsed">Tools</span>
+        </button>
+        <button class="sidebar-nav-item" data-view="settings" title="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span class="sidebar-hide-collapsed">Settings</span>
+        </button>
+      </nav>
+
+      <!-- Saved Chat History -->
+      <div class="history-panel sidebar-hide-collapsed">
+        <div class="nav-section-label">Chat History</div>
+        <div class="history-list" id="history-list">
+          <div style="padding:10px;font-size:12px;color:var(--muted-2);">Loading sessions…</div>
+        </div>
+      </div>
+
+      <!-- System Status Footer Button -->
+      <div class="sidebar-footer">
+        <button class="sidebar-status-btn" id="sidebar-status-btn" data-view="status" title="System Status">
+          <span class="status-dot" id="sidebar-status-dot"></span>
+          <div class="sidebar-hide-collapsed" style="display:flex;flex-direction:column;align-items:flex-start;min-width:0;">
+            <span style="font-size:12.5px;font-weight:600;" id="sidebar-status-label">Connecting…</span>
+            <span style="font-size:10.5px;color:var(--muted-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px;" id="sidebar-model-label">Checking core…</span>
+          </div>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         RIGHT WORKSPACE (TOP BAR + ACTIVE VIEW SCREEN)
+    ═══════════════════════════════════════════════════════════════ -->
+    <div class="workspace">
+
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn mobile-menu-trigger" id="mobile-menu-btn" aria-label="Open Navigation Menu" title="Menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <div class="topbar-title-group">
+            <span class="topbar-view-title" id="topbar-view-title">Command Chat</span>
+            <span class="model-chip" id="topbar-model-chip" title="Active AI Model">
+              <span style="color:var(--cyan);">●</span>
+              <span id="topbar-model-name">Initializing…</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button class="pill-btn active" id="tts-toggle-btn" title="Toggle Voice Output (Mute / Unmute)">
+            <span id="tts-icon">🔊</span>
+            <span class="hide-xs" id="tts-label">Voice On</span>
+          </button>
+
+          <button class="status-pill" id="topbar-status-pill" title="Inspect System Health">
+            <span class="status-dot" id="status-dot"></span>
+            <span id="status-text">Checking…</span>
+          </button>
+
+          <button class="icon-btn" id="topbar-settings-btn" title="Open Settings" aria-label="Settings">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Active View Screens -->
+      <main class="screens-host">
+
+        <!-- ═══════════════════════════════════════════════════════════
+             SCREEN 1: CHAT + WELCOME HERO
+        ═══════════════════════════════════════════════════════════ -->
+        <section class="view-screen active" id="view-chat">
+          <div class="chat-scroll" id="chat-scroll">
+            <div class="chat-column" id="chat-column">
+
+              <!-- Welcome Screen with Animated BEN Core Orb -->
+              <div class="welcome-hero" id="welcome-screen">
+                <div class="orb-stage" id="orb-stage" title="Click to toggle voice input">
+                  <canvas id="ben-orb-canvas" width="196" height="196"></canvas>
+                  <span class="orb-state-tag" id="orb-state-tag">IDLE</span>
+                </div>
+
+                <h1 class="welcome-title">Hello, I'm BEN.</h1>
+                <p class="welcome-sub">Your intelligence. Your technology. Your control.</p>
+                <p class="welcome-desc">An AI companion designed to think, create, build and help you move forward.</p>
+
+                <div class="suggestion-grid">
+                  <button type="button" class="suggestion-card" data-prompt="Help me develop a new project.">
+                    <div class="suggestion-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="6" height="6" rx="1.5" />
+                        <rect x="15" y="15" width="6" height="6" rx="1.5" />
+                        <path d="M6 9v3a3 3 0 0 0 3 3h3" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="suggestion-kicker">Build Something</div>
+                      <div class="suggestion-text">Help me develop a new project.</div>
+                    </div>
+                  </button>
+
+                  <button type="button" class="suggestion-card" data-prompt="Explain a complex concept.">
+                    <div class="suggestion-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M2 12h20" />
+                        <path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20Z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="suggestion-kicker">Learn Something</div>
+                      <div class="suggestion-text">Explain a complex concept.</div>
+                    </div>
+                  </button>
+
+                  <button type="button" class="suggestion-card" data-prompt="Help me organize my work.">
+                    <div class="suggestion-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 19V5" />
+                        <path d="M4 19h16" />
+                        <path d="M8 16v-4" />
+                        <path d="M13 16V8" />
+                        <path d="M18 16v-7" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="suggestion-kicker">Get Productive</div>
+                      <div class="suggestion-text">Help me organize my work.</div>
+                    </div>
+                  </button>
+
+                  <button type="button" class="suggestion-card" data-prompt="Let's build something extraordinary.">
+                    <div class="suggestion-icon">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z" />
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="suggestion-kicker">Explore Ideas</div>
+                      <div class="suggestion-text">Let's build something extraordinary.</div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Conversation Messages Container -->
+              <div id="messages-list" class="list-stack" style="gap:18px;display:none;"></div>
+            </div>
+          </div>
+
+          <!-- Floating Glass Input Composer -->
+          <div class="composer-dock">
+            <div class="composer-inner">
+              <div class="attachments-strip" id="attachments-strip"></div>
+              <input type="file" id="chat-file-input" multiple accept=".txt,.md,.py,.js,.ts,.json,.csv,.html,.css,.yml,.yaml,.log" hidden />
+
+              <div class="composer-box">
+                <button type="button" class="composer-icon-btn" id="attach-btn" title="Attach code or text file">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+                  </svg>
+                </button>
+
+                <button type="button" class="composer-icon-btn" id="mic-btn-chat" title="Push-to-Talk Voice Input (Ctrl+Shift+V)">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" y1="19" x2="12" y2="23" />
+                    <line x1="8" y1="23" x2="16" y2="23" />
+                  </svg>
+                </button>
+
+                <textarea
+                  id="chat-textarea"
+                  placeholder="Command BEN or ask anything… (Enter to send, Shift+Enter for new line)"
+                  rows="1"
+                  maxlength="32000"
+                ></textarea>
+
+                <button type="button" class="composer-stop-btn" id="stop-btn" title="Stop Generation & Cut Off Speech (Ctrl+Shift+Esc)">
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor">
+                    <rect x="2" y="2" width="10" height="10" rx="2" />
+                  </svg>
+                </button>
+
+                <button type="button" class="composer-send-btn" id="send-btn" title="Send (Enter)" disabled>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="22" y1="2" x2="11" y2="13" />
+                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
+                  </svg>
+                </button>
+              </div>
+
+              <div class="composer-hint">
+                <span>Enter to send · Shift + Enter for new line</span>
+                <span id="composer-core-state">BEN Core: Idle</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══════════════════════════════════════════════════════════
+             SCREEN 2: PROJECTS & SCHEDULED WORKFLOWS
+        ═══════════════════════════════════════════════════════════ -->
+        <section class="view-screen" id="view-projects">
+          <div class="screen-scroll">
+            <div class="screen-inner">
+              <div class="screen-header">
+                <div>
+                  <span class="screen-eyebrow">Projects & Operations</span>
+                  <h2 class="screen-title">Projects, Goals & Scheduled Workflows</h2>
+                  <p class="screen-sub">Live project state from SQLite memory alongside autonomous daily planning & review workflows.</p>
+                </div>
+                <div class="form-row">
+                  <button type="button" class="os-btn" id="btn-seed-workflows">Seed Defaults</button>
+                  <button type="button" class="os-btn os-btn-primary" id="btn-run-morning">Run Morning Plan</button>
+                  <button type="button" class="os-btn" id="btn-run-perf">Weekly Insights</button>
+                </div>
+              </div>
+
+              <div class="glass-grid-2">
+                <!-- Active Projects & Goals -->
+                <div class="glass-card">
+                  <div class="glass-card-head">
+                    <span class="glass-card-title">Active Projects & Goals</span>
+                    <span class="badge-pill mint" id="projects-count-badge">0 active</span>
+                  </div>
+                  <form id="add-project-form" class="form-row">
+                    <input type="text" id="new-project-input" class="os-input" style="flex:1;min-width:150px;" placeholder="Add project or goal…" required />
+                    <select id="new-project-cat" class="os-select" style="width:auto;">
+                      <option value="project">Project</option>
+                      <option value="goal">Goal</option>
+                    </select>
+                    <button type="submit" class="os-btn os-btn-primary">Add</button>
+                  </form>
+                  <div class="list-stack" id="projects-list"></div>
+                </div>
+
+                <!-- Scheduled Workflows -->
+                <div class="glass-card">
+                  <div class="glass-card-head">
+                    <span class="glass-card-title">Scheduled Workflows</span>
+                    <button type="button" class="os-btn" id="btn-refresh-workflows" style="padding:5px 10px;font-size:11.5px;">Refresh</button>
+                  </div>
+                  <form id="create-workflow-form" class="form-row">
+                    <input type="text" id="wf-name" class="os-input" style="flex:1;min-width:140px;" placeholder="Workflow name…" required />
+                    <select id="wf-type" class="os-select" style="width:auto;">
+                      <option value="morning_planner">Morning Planner</option>
+                      <option value="evening_review">Evening Review</option>
+                      <option value="performance_analysis">Performance</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                    <input type="number" id="wf-hour" class="os-input" min="0" max="23" placeholder="Hr" style="width:68px;" title="Hour UTC (0-23)" />
+                    <button type="submit" class="os-btn os-btn-primary">Schedule</button>
+                  </form>
+                  <div class="list-stack" id="workflows-list"></div>
+                </div>
+              </div>
+
+              <!-- Evening Progress Review & Live Output Viewer -->
+              <div class="glass-grid-2">
+                <div class="glass-card">
+                  <div class="glass-card-head">
+                    <span class="glass-card-title">Evening Progress Review</span>
+                    <span class="badge-pill">Daily Log</span>
+                  </div>
+                  <form id="evening-review-form" class="list-stack">
+                    <input type="text" id="er-tasks" class="os-input" placeholder="Completed tasks today (comma-separated)…" />
+                    <div class="form-row">
+                      <select id="er-mood" class="os-select" style="flex:1;">
+                        <option value="great">Mood: Great</option>
+                        <option value="good" selected>Mood: Good</option>
+                        <option value="okay">Mood: Okay</option>
+                        <option value="struggling">Mood: Struggling</option>
+                        <option value="bad">Mood: Bad</option>
+                      </select>
+                      <input type="number" id="er-score" class="os-input" min="1" max="10" value="8" style="width:84px;" title="Productivity Score (1-10)" />
+                      <button type="submit" class="os-btn os-btn-primary">Log & Review</button>
+                    </div>
+                    <input type="text" id="er-notes" class="os-input" placeholder="Bottlenecks or notes (optional)…" />
+                  </form>
+                </div>
+
+                <div class="glass-card">
+                  <div class="glass-card-head">
+                    <span class="glass-card-title">Workflow Execution Output</span>
+                    <span class="badge-pill muted">SQLite Backed</span>
+                  </div>
+                  <div class="report-output" id="wf-output-box">Run Morning Plan, Evening Review, Weekly Insights, or any scheduled workflow to inspect output here.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══════════════════════════════════════════════════════════
+             SCREEN 3: MEMORY
+        ═══════════════════════════════════════════════════════════ -->
+        <section class="view-screen" id="view-memory">
+          <div class="screen-scroll">
+            <div class="screen-inner">
+              <div class="screen-header">
+                <div>
+                  <span class="screen-eyebrow">Long-Term Context</span>
+                  <h2 class="screen-title">Core Memory Vault</h2>
+                  <p class="screen-sub">Facts, preferences, goals, and active projects injected into BEN's reasoning context.</p>
+                </div>
+                <span class="badge-pill mint" id="memory-summary-badge">0 memories</span>
+              </div>
+
+              <div class="glass-card">
+                <form id="create-memory-form" class="list-stack">
+                  <div class="form-row">
+                    <select id="new-memory-cat" class="os-select" style="width:auto;min-width:145px;">
+                      <option value="goal">Goal</option>
+                      <option value="project">Project</option>
+                      <option value="preference">Preference</option>
+                      <option value="context">Context</option>
+                      <option value="note" selected>Note</option>
+                    </select>
+                    <input type="text" id="memory-filter-input" class="os-input" style="flex:1;min-width:160px;" placeholder="Filter stored memories…" />
+                    <button type="button" class="os-btn" id="refresh-memory-btn">Refresh</button>
+                  </div>
+                  <div class="form-row">
+                    <input type="text" id="new-memory-text" class="os-input" style="flex:1;min-width:200px;" placeholder="Add a persistent fact, goal, or preference for BEN…" required />
+                    <button type="submit" class="os-btn os-btn-primary">Save Memory</button>
+                  </div>
+                </form>
+                <div class="list-stack" id="memory-vault-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══════════════════════════════════════════════════════════
+             SCREEN 4: TOOLS & INTEGRATIONS
+        ═══════════════════════════════════════════════════════════ -->
+        <section class="view-screen" id="view-tools">
+          <div class="screen-scroll">
+            <div class="screen-inner">
+              <div class="screen-header">
+                <div>
+                  <span class="screen-eyebrow">Capabilities & Sandbox</span>
+                  <h2 class="screen-title">Tools, Devices & Sync Bridge</h2>
+                  <p class="screen-sub">Sandboxed Windows automation tools, network discovery, voice trigger, and opt-in device tokens.</p>
+                </div>
+                <a href="/dashboard" class="os-btn" target="_blank" rel="noopener">Open Full Devices Dashboard</a>
+              </div>
+
+              <div class="glass-grid-2">
+                <!-- Registered Backend Tools -->
+                <div class="glass-card">
+                  <div class="glass-card-head">
+                    <span class="glass-card-title">Registered Sandboxed Tools</span>
+                    <button type="button" class="os-btn" id="refresh-tools-btn" style="padding:5px 10px;font-size:11.5px;">Refresh</button>
+                  </div>
+                  <div class="list-stack" id="tools-registry-list"></div>
+                  <div class="form-row" style="padding-top:6px;border-top:1px solid var(--line);">
+                    <button type="button" class="os-btn" data-open-app="notepad">Launch Notepad</button>
+                    <button type="button" class="os-btn" data-open-app="calc">Launch Calculator</button>
+                    <button type="button" class="os-btn" id="btn-voice-codeword">Test Voice Wake</button>
+                  </div>
+                </div>
+
+                <!-- Detected Devices -->
+                <div class="glass-card">
+                  <div class="glass-card-head">
+                    <span class="glass-card-title">Subnet Devices</span>
+                    <button type="button" class="os-btn" id="scan-devices-btn" style="padding:5px 10px;font-size:11.5px;">Scan Network</button>
+                  </div>
+                  <div class="list-stack" id="tools-devices-list"></div>
+                </div>
+              </div>
+
+              <!-- Cross-Device Sync Pairing -->
+              <div class="glass-card">
+                <div class="glass-card-head">
+                  <span class="glass-card-title">Cross-Device Sync & Revocable Tokens</span>
+                  <span class="badge-pill" id="sync-status-pill">Checking…</span>
+                </div>
+                <div class="form-row">
+                  <input type="text" id="sync-device-name" class="os-input" style="flex:1;min-width:160px;" placeholder="Device name (e.g. Pixel 9)…" />
+                  <select id="sync-device-perms" class="os-select" style="width:auto;">
+                    <option value="read">read</option>
+                    <option value="readwrite" selected>readwrite</option>
+                  </select>
+                  <button type="button" class="os-btn os-btn-primary" id="btn-pair-device">Issue Token</button>
+                </div>
+                <div id="sync-token-banner" class="report-output" style="display:none;"></div>
+                <div class="list-stack" id="sync-devices-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══════════════════════════════════════════════════════════
+             SCREEN 5: SETTINGS
+        ═══════════════════════════════════════════════════════════ -->
+        <section class="view-screen" id="view-settings">
+          <div class="screen-scroll">
+            <div class="screen-inner">
+              <div class="screen-header">
+                <div>
+                  <span class="screen-eyebrow">Configuration</span>
+                  <h2 class="screen-title">Command Center Settings</h2>
+                  <p class="screen-sub">Appearance, AI model selection, voice behavior, and user profile context.</p>
+                </div>
+              </div>
+
+              <div class="glass-grid-2">
+                <!-- AI Model & Server Connection -->
+                <div class="glass-card">
+                  <div class="glass-card-head">
+                    <span class="glass-card-title">AI Engine & API Connection</span>
+                    <span class="badge-pill mint" id="settings-api-badge">Checking…</span>
+                  </div>
+                  <form id="ai-config-form" class="list-stack">
+                    <label style="font-size:12px;color:var(--muted);">Active Model</label>
+                    <select id="settings-model-select" class="os-select"></select>
+
+                    <label style="font-size:12px;color:var(--muted);">Server API Key Update (optional — never displayed back)</label>
+                    <input type="password" id="settings-api-key-input" class="os-input" autocomplete="off" placeholder="Leave blank to keep existing server key…" />
+
+                    <div class="form-row">
+                      <button type="submit" class="os-btn os-btn-primary">Apply Engine Config</button>
+                    </div>
+                  </form>
+                </div>
+
+                <!-- Appearance & Chat Preferences -->
+                <div class="glass-card">
+                  <div class="glass-card-head">
+                    <span class="glass-card-title">Appearance & Preferences</span>
+                  </div>
+
+                  <div class="toggle-row">
+                    <div>
+                      <div style="font-size:13.5px;font-weight:600;">Ambient Space Starfield</div>
+                      <div style="font-size:12px;color:var(--muted-2);">Subtle deep-space particle field behind panels</div>
+                    </div>
+                    <input type="checkbox" id="pref-particles" checked />
+                  </div>
+
+                  <div class="toggle-row">
+                    <div>
+                      <div style="font-size:13.5px;font-weight:600;">Core Energy Palette</div>
+                      <div style="font-size:12px;color:var(--muted-2);">Switch orb between Electric Blue/Cyan and Mint Aurora</div>
+                    </div>
+                    <select id="pref-orb-theme" class="os-select" style="width:auto;">
+                      <option value="cyber">Electric Cyan</option>
+                      <option value="mint">Mint Aurora</option>
+                    </select>
+                  </div>
+
+                  <div class="toggle-row">
+                    <div>
+                      <div style="font-size:13.5px;font-weight:600;">Auto-Read Replies (TTS)</div>
+                      <div style="font-size:12px;color:var(--muted-2);">Speak BEN replies aloud automatically when unmuted</div>
+                    </div>
+                    <input type="checkbox" id="pref-auto-tts" checked />
+                  </div>
+
+                  <div class="toggle-row">
+                    <div>
+                      <div style="font-size:13.5px;font-weight:600;">Speech Speed</div>
+                      <div style="font-size:12px;color:var(--muted-2);">Desktop & Web voice playback rate</div>
+                    </div>
+                    <input type="range" id="pref-voice-rate" min="80" max="260" value="175" style="width:120px;" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- User Profile & Memory Settings -->
+              <div class="glass-card">
+                <div class="glass-card-head">
+                  <span class="glass-card-title">Personal Profile & Memory Scope</span>
+                </div>
+                <form id="profile-form" class="glass-grid-3" style="align-items:end;">
+                  <div>
+                    <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px;">Your Name</label>
+                    <input type="text" id="prof-name" class="os-input" placeholder="Hasan" required />
+                  </div>
+                  <div>
+                    <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px;">Role</label>
+                    <input type="text" id="prof-role" class="os-input" placeholder="Creator / Engineer" />
+                  </div>
+                  <div>
+                    <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px;">Focus Interests</label>
+                    <input type="text" id="prof-interests" class="os-input" placeholder="AI systems, coding, study…" required />
+                  </div>
+                  <div class="form-row">
+                    <button type="submit" class="os-btn os-btn-primary">Save Profile</button>
+                    <button type="button" class="os-btn" id="settings-open-memory-btn">Manage Memories</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ═══════════════════════════════════════════════════════════
+             SCREEN 6: SYSTEM STATUS (REAL TELEMETRY ONLY)
+        ═══════════════════════════════════════════════════════════ -->
+        <section class="view-screen" id="view-status">
+          <div class="screen-scroll">
+            <div class="screen-inner">
+              <div class="screen-header">
+                <div>
+                  <span class="screen-eyebrow">Diagnostics & Health</span>
+                  <h2 class="screen-title">System Status Telemetry</h2>
+                  <p class="screen-sub">Live probe results measured directly from BEN backend endpoints.</p>
+                </div>
+                <button type="button" class="os-btn os-btn-primary" id="refresh-telemetry-btn">Run Live Health Check</button>
+              </div>
+
+              <div class="glass-grid-3">
+                <div class="glass-card telemetry-metric">
+                  <span class="telemetry-label">Backend Connection</span>
+                  <span class="telemetry-val" id="tel-backend-state">—</span>
+                  <span class="telemetry-label" id="tel-backend-latency">Latency: —</span>
+                </div>
+                <div class="glass-card telemetry-metric">
+                  <span class="telemetry-label">AI API Provider & Model</span>
+                  <span class="telemetry-val" id="tel-ai-state">—</span>
+                  <span class="telemetry-label" id="tel-ai-model">Key status: —</span>
+                </div>
+                <div class="glass-card telemetry-metric">
+                  <span class="telemetry-label">Response / Session Engine</span>
+                  <span class="telemetry-val" id="tel-session-turns">—</span>
+                  <span class="telemetry-label" id="tel-session-id">Session: —</span>
+                </div>
+              </div>
+
+              <div class="glass-grid-2">
+                <div class="glass-card">
+                  <div class="glass-card-head">
+                    <span class="glass-card-title">Subsystem Readiness</span>
+                  </div>
+                  <div class="list-stack" id="tel-subsystems-list"></div>
+                </div>
+                <div class="glass-card">
+                  <div class="glass-card-head">
+                    <span class="glass-card-title">Last Live Diagnostic Log</span>
+                  </div>
+                  <div class="report-output" id="tel-diagnostic-log">Click "Run Live Health Check" to inspect live responses.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Application Script -->
+  <script type="module" src="/static/js/ben-app.js?v=20261129"></script>
+</body>
+</html>

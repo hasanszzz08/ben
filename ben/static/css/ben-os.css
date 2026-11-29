@@ -483,6 +483,7 @@ button, input, textarea, select { font-family: inherit; }
   align-items: center;
   gap: 10px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .topbar-view-title {
@@ -491,6 +492,8 @@ button, input, textarea, select { font-family: inherit; }
   letter-spacing: -0.01em;
   color: var(--ink);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .model-chip {
@@ -1518,6 +1521,11 @@ button, input, textarea, select { font-family: inherit; }
   .status-pill { padding: 4px 8px; font-size: 11px; }
   .pill-btn { padding: 0 9px; }
   .welcome-title { font-size: 24px; }
+  .composer-box { padding: 8px 8px; gap: 6px; }
+  .composer-icon-btn, .composer-send-btn, .composer-stop-btn {
+    width: 38px;
+    height: 38px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -9,8 +9,12 @@ Enforces:
 6. Sanitized audit logging (no secrets or credential leakage).
 """
 
+import hashlib
 import os
+import secrets
 import shutil
+import time
+import uuid
 from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
@@ -287,3 +291,195 @@ def audit_log(
         f"[AUDIT] Tool='{tool_name}' Risk='{risk_level}' Approved={approved} "
         f"Status='{status}' Args={sanitized_args} Details='{details}'"
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 8: Cross-Device Pairing & Per-Device Revocable Token Auth
+# ---------------------------------------------------------------------------
+
+VALID_DEVICE_PERMISSIONS = ("read", "readwrite", "admin")
+_PERMISSION_RANK = {"read": 1, "readwrite": 2, "admin": 3}
+
+# Ephemeral pairing codes: code -> {"expires_at": float, "permissions": str}
+_PAIRING_CODES: Dict[str, Dict[str, Any]] = {}
+PAIRING_TTL_SECONDS = 300
+
+
+def ensure_device_tokens_table() -> None:
+    """Ensure the device_tokens table exists in SQLite."""
+    from ben.memory.database import get_db
+
+    with get_db() as db:
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS device_tokens (
+                id           TEXT PRIMARY KEY,
+                device_name  TEXT NOT NULL,
+                token_hash   TEXT NOT NULL UNIQUE,
+                permissions  TEXT NOT NULL DEFAULT 'read',
+                last_used_at TEXT DEFAULT NULL,
+                revoked      INTEGER NOT NULL DEFAULT 0,
+                created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            )
+            """
+        )
+
+
+def hash_device_token(token: str) -> str:
+    """Return SHA-256 hex digest of a raw device token."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def generate_device_token() -> str:
+    """Generate a high-entropy revocable device token distinct from model API keys."""
+    return f"ben_dev_{secrets.token_urlsafe(36)}"
+
+
+def register_device_token(device_name: str, permissions: str = "read") -> Dict[str, Any]:
+    """Create and persist a new per-device revocable API token.
+
+    Returns metadata including the raw token once only.
+    """
+    from ben.memory.database import get_db
+
+    cleaned_name = (device_name or "").strip()
+    if not cleaned_name or len(cleaned_name) > 100:
+        raise ValueError("Device name must be between 1 and 100 characters.")
+    if permissions not in VALID_DEVICE_PERMISSIONS:
+        raise ValueError(f"Permissions must be one of: {', '.join(VALID_DEVICE_PERMISSIONS)}.")
+
+    ensure_device_tokens_table()
+    raw_token = generate_device_token()
+    token_hash = hash_device_token(raw_token)
+    device_id = str(uuid.uuid4())
+
+    with get_db() as db:
+        db.execute(
+            "INSERT INTO device_tokens (id, device_name, token_hash, permissions) VALUES (?, ?, ?, ?)",
+            (device_id, cleaned_name, token_hash, permissions),
+        )
+
+    audit_log(
+        "DeviceRegister",
+        {"device_id": device_id, "device_name": cleaned_name, "permissions": permissions},
+        RiskLevel.SENSITIVE.value,
+        True,
+        "registered",
+    )
+
+    return {
+        "device_id": device_id,
+        "device_name": cleaned_name,
+        "token": raw_token,
+        "permissions": permissions,
+    }
+
+
+def create_pairing_code(permissions: str = "readwrite") -> Dict[str, Any]:
+    """Create a short-lived single-use device pairing code for opt-in pairing."""
+    if permissions not in VALID_DEVICE_PERMISSIONS:
+        raise ValueError(f"Permissions must be one of: {', '.join(VALID_DEVICE_PERMISSIONS)}.")
+
+    now = time.time()
+    # Prune expired pairing codes
+    expired = [k for k, v in _PAIRING_CODES.items() if v["expires_at"] <= now]
+    for k in expired:
+        _PAIRING_CODES.pop(k, None)
+
+    code = f"BEN-{secrets.token_hex(3).upper()}"
+    _PAIRING_CODES[code] = {"expires_at": now + PAIRING_TTL_SECONDS, "permissions": permissions}
+    return {"pairing_code": code, "expires_in_seconds": PAIRING_TTL_SECONDS, "permissions": permissions}
+
+
+def complete_device_pairing(pairing_code: str, device_name: str) -> Optional[Dict[str, Any]]:
+    """Exchange a valid single-use pairing code for a per-device revocable token."""
+    code = (pairing_code or "").strip().upper()
+    entry = _PAIRING_CODES.pop(code, None)
+    if not entry or entry["expires_at"] <= time.time():
+        return None
+    return register_device_token(device_name=device_name, permissions=entry["permissions"])
+
+
+def verify_device_token(token: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Verify a raw device token, update last_used_at, and return device record if active."""
+    from ben.memory.database import get_db
+
+    if not token or not isinstance(token, str):
+        return None
+
+    ensure_device_tokens_table()
+    token_hash = hash_device_token(token.strip())
+
+    with get_db() as db:
+        row = db.execute(
+            "SELECT id, device_name, permissions, last_used_at, revoked, created_at "
+            "FROM device_tokens WHERE token_hash=? AND revoked=0",
+            (token_hash,),
+        ).fetchone()
+        if row:
+            db.execute(
+                "UPDATE device_tokens SET last_used_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",
+                (row["id"],),
+            )
+            return dict(row)
+    return None
+
+
+def has_device_permission(device: Dict[str, Any], required: str = "read") -> bool:
+    """Return True if the device's permission level satisfies the required permission."""
+    dev_rank = _PERMISSION_RANK.get(device.get("permissions", ""), 0)
+    req_rank = _PERMISSION_RANK.get(required, 99)
+    return dev_rank >= req_rank
+
+
+def revoke_device_token(device_id: str) -> bool:
+    """Revoke a registered device token by device_id."""
+    from ben.memory.database import get_db
+
+    ensure_device_tokens_table()
+    with get_db() as db:
+        cur = db.execute("UPDATE device_tokens SET revoked=1 WHERE id=?", (device_id,))
+    revoked = cur.rowcount > 0
+    if revoked:
+        audit_log("DeviceRevoke", {"device_id": device_id}, RiskLevel.SENSITIVE.value, True, "revoked")
+    return revoked
+
+
+def list_registered_devices() -> List[Dict[str, Any]]:
+    """List registered devices without ever exposing token hashes or raw tokens."""
+    from ben.memory.database import get_db
+
+    ensure_device_tokens_table()
+    with get_db() as db:
+        rows = db.execute(
+            "SELECT id, device_name, permissions, last_used_at, revoked, created_at "
+            "FROM device_tokens ORDER BY created_at DESC"
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def strip_server_secrets(payload: Any) -> Any:
+    """Recursively ensure no configured API keys appear in exported sync payloads."""
+    secret = settings.api_key
+    extra_keys = [
+        k for k in (
+            secret,
+            os.environ.get("ANTHROPIC_API_KEY"),
+            os.environ.get("GEMINI_API_KEY"),
+            os.environ.get("API_KEY"),
+        )
+        if k and len(k.strip()) > 5
+    ]
+
+    if isinstance(payload, str):
+        out = payload
+        for s in extra_keys:
+            if s in out:
+                out = out.replace(s, "[REDACTED_SECRET]")
+        return out
+    if isinstance(payload, list):
+        return [strip_server_secrets(item) for item in payload]
+    if isinstance(payload, dict):
+        return {k: strip_server_secrets(v) for k, v in payload.items()}
+    return payload
+

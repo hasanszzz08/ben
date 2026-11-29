@@ -181,6 +181,65 @@ def init_db() -> None:
             conn.execute("INSERT INTO schema_version (version) VALUES (?)", (version,))
             conn.commit()
 
+        # Ensure Phase 8 tables (scheduler, workflows, daily_logs, device_tokens) exist idempotently
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS scheduled_workflows (
+                id            TEXT PRIMARY KEY,
+                name          TEXT NOT NULL,
+                description   TEXT NOT NULL DEFAULT '',
+                workflow_type TEXT NOT NULL DEFAULT 'custom'
+                              CHECK(workflow_type IN ('morning_planner','evening_review','performance_analysis','custom')),
+                cron_hour     INTEGER DEFAULT NULL,
+                cron_minute   INTEGER DEFAULT 0,
+                enabled       INTEGER NOT NULL DEFAULT 1,
+                last_run_at   TEXT DEFAULT NULL,
+                next_run_at   TEXT DEFAULT NULL,
+                config        TEXT NOT NULL DEFAULT '{}',
+                created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                updated_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS workflow_runs (
+                id            TEXT PRIMARY KEY,
+                workflow_id   TEXT NOT NULL REFERENCES scheduled_workflows(id) ON DELETE CASCADE,
+                status        TEXT NOT NULL DEFAULT 'running'
+                              CHECK(status IN ('running','completed','failed','cancelled')),
+                result        TEXT DEFAULT NULL,
+                error         TEXT DEFAULT NULL,
+                started_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+                completed_at  TEXT DEFAULT NULL,
+                duration_ms   REAL DEFAULT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_workflow_runs_wid
+                ON workflow_runs(workflow_id, started_at DESC);
+
+            CREATE TABLE IF NOT EXISTS daily_logs (
+                id          TEXT PRIMARY KEY,
+                log_date    TEXT NOT NULL,
+                tasks_done  TEXT NOT NULL DEFAULT '[]',
+                notes       TEXT NOT NULL DEFAULT '',
+                mood        TEXT DEFAULT NULL CHECK(mood IS NULL OR mood IN ('great','good','okay','struggling','bad')),
+                score       INTEGER DEFAULT NULL,
+                created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_logs_date ON daily_logs(log_date);
+
+            CREATE TABLE IF NOT EXISTS device_tokens (
+                id           TEXT PRIMARY KEY,
+                device_name  TEXT NOT NULL,
+                token_hash   TEXT NOT NULL UNIQUE,
+                permissions  TEXT NOT NULL DEFAULT 'read',
+                last_used_at TEXT DEFAULT NULL,
+                revoked      INTEGER NOT NULL DEFAULT 0,
+                created_at   TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+            );
+            """
+        )
+        conn.commit()
+
         if pending:
             logger.info(f"Database initialised at {DB_PATH}")
         else:

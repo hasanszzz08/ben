@@ -19,6 +19,8 @@ from ben.config import settings
 from ben.api.chat import router as chat_router
 from ben.api.memory import router as memory_router
 from ben.api.extension import router as extension_router
+from ben.api.workflows import router as workflows_router
+from ben.api.sync import router as sync_router
 from ben.utils.logger import logger
 
 
@@ -30,6 +32,9 @@ from ben.utils.logger import logger
 async def lifespan(application: FastAPI):
     # Initialise SQLite schema (idempotent)
     await asyncio.to_thread(_init_db)
+
+    # Initialise Phase 8 tables (scheduler, workflows, device tokens)
+    await asyncio.to_thread(_init_phase8)
 
     logger.info(f"BEN backend running on http://{settings.ben_host}:{settings.ben_port}")
     from ben.core.client import AnthropicClientManager
@@ -47,6 +52,11 @@ async def lifespan(application: FastAPI):
 def _init_db():
     from ben.memory.database import init_db
     init_db()
+
+
+def _init_phase8():
+    from ben.scheduler.engine import init_phase8_tables
+    init_phase8_tables()
 
 
 # ---------------------------------------------------------------------------
@@ -77,6 +87,8 @@ app.add_middleware(
 app.include_router(chat_router)
 app.include_router(memory_router)
 app.include_router(extension_router)
+app.include_router(workflows_router)
+app.include_router(sync_router)
 
 # ---------------------------------------------------------------------------
 # Static UI & Dashboard

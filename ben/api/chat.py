@@ -32,7 +32,14 @@ from ben.memory.service import (
 from ben.tools.executor import execute_tool
 from ben.tools.registry import ToolRegistry, registry
 from ben.tools.tools import OpenApp, ListFiles, ReadFile, DetectDevices
-from ben.voice.listener import listen_for_codeword, speak
+from ben.voice.listener import (
+    get_voice_config,
+    listen_and_transcribe,
+    listen_for_codeword,
+    speak,
+    stop_speaking,
+    update_voice_config,
+)
 from ben.utils.logger import logger
 
 # Auto-register Phase 6 & Phase 7 tools into ToolRegistry
@@ -504,9 +511,99 @@ async def switch_session(session_id: str):
 
 @router.post("/stop")
 async def stop_generation():
-    """Request cancellation of the active streaming generation."""
+    """Request cancellation of the active streaming generation and immediately cut off speech."""
     _cancel_event.set()
-    return {"stopped": True}
+    speech_stopped = stop_speaking()
+    return {"stopped": True, "speech_stopped": speech_stopped}
+
+
+# ---------------------------------------------------------------------------
+# Phase 8: Voice Input / Output & Configuration Endpoints
+# ---------------------------------------------------------------------------
+
+class VoiceConfigPayload(BaseModel):
+    tts_enabled: Optional[bool] = None
+    stt_enabled: Optional[bool] = None
+    muted: Optional[bool] = None
+    rate: Optional[int] = Field(default=None, ge=80, le=300)
+    volume: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    language: Optional[str] = Field(default=None, max_length=20)
+
+
+class VoiceTogglePayload(BaseModel):
+    muted: Optional[bool] = None
+
+
+class VoiceSpeakPayload(BaseModel):
+    text: str = Field(..., min_length=1, max_length=4000)
+
+
+class VoiceListenPayload(BaseModel):
+    timeout_seconds: int = Field(default=5, ge=1, le=20)
+    language: Optional[str] = None
+    simulate_transcript: Optional[str] = None
+
+
+@router.get("/voice/config")
+async def get_voice_config_endpoint():
+    """Return current STT/TTS configuration and mute state."""
+    return get_voice_config()
+
+
+@router.post("/voice/config")
+async def update_voice_config_endpoint(payload: VoiceConfigPayload):
+    """Update voice input/output configuration (TTS/STT enable, mute, rate, volume)."""
+    updated = update_voice_config(
+        tts_enabled=payload.tts_enabled,
+        stt_enabled=payload.stt_enabled,
+        muted=payload.muted,
+        rate=payload.rate,
+        volume=payload.volume,
+        language=payload.language,
+    )
+    return {"updated": True, **updated}
+
+
+@router.post("/voice/toggle")
+async def toggle_voice_mute_endpoint(payload: Optional[VoiceTogglePayload] = None):
+    """Toggle or explicitly set voice mute state; immediately stops speech when muted."""
+    current = get_voice_config()
+    new_muted = (not current["muted"]) if (payload is None or payload.muted is None) else payload.muted
+    updated = update_voice_config(muted=new_muted, tts_enabled=not new_muted)
+    return {"toggled": True, **updated}
+
+
+@router.post("/voice/speak")
+async def voice_speak_endpoint(payload: VoiceSpeakPayload):
+    """Speak text using desktop TTS fallback (no-op if muted or unavailable)."""
+    cfg = get_voice_config()
+    if cfg.get("muted") or not cfg.get("tts_enabled", True):
+        return {"spoken": False, "muted": True, "detail": "Voice output is muted."}
+    ok = await asyncio.to_thread(speak, payload.text)
+    return {"spoken": ok, "muted": False}
+
+
+@router.post("/voice/listen")
+async def voice_listen_endpoint(payload: Optional[VoiceListenPayload] = None):
+    """Push-to-Talk Speech-to-Text endpoint (hardware mic or safe simulated transcript)."""
+    if payload and payload.simulate_transcript is not None:
+        return {
+            "success": True,
+            "transcript": payload.simulate_transcript.strip(),
+            "simulated": True,
+            "error": None,
+        }
+    timeout_sec = payload.timeout_seconds if payload else 5
+    lang = payload.language if payload else None
+    result = await listen_and_transcribe(timeout_seconds=timeout_sec, language=lang)
+    return result
+
+
+@router.post("/voice/stop")
+async def voice_stop_endpoint():
+    """Immediately cut off active TTS speech playback."""
+    speech_stopped = stop_speaking()
+    return {"stopped": True, "speech_stopped": speech_stopped}
 
 
 @router.post("/message", response_model=ChatResponse)

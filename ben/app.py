@@ -103,9 +103,19 @@ app.include_router(sync_router)
 # Static UI & Dashboard
 # ---------------------------------------------------------------------------
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-STATIC_DIR.mkdir(exist_ok=True)
+PUBLIC_STATIC_DIR = Path(__file__).resolve().parent.parent / "public" / "static"
+if not STATIC_DIR.exists() and PUBLIC_STATIC_DIR.exists():
+    STATIC_DIR = PUBLIC_STATIC_DIR
+try:
+    STATIC_DIR.mkdir(exist_ok=True)
+except OSError:
+    pass
+
 FRONTEND_DIR = Path(__file__).resolve().parent / "frontend"
-FRONTEND_DIR.mkdir(exist_ok=True)
+try:
+    FRONTEND_DIR.mkdir(exist_ok=True)
+except OSError:
+    pass
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

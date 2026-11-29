@@ -1,14 +1,10 @@
-"""Vercel Serverless Function entry point for BEN FastAPI application.
-
-@vercel/python automatically detects the ASGI `app` object and wraps it.
-The `handler` alias ensures maximum compatibility across Vercel runtime versions.
-"""
+"""Vercel Serverless Function entry point for BEN FastAPI application."""
 
 import os
 import sys
 from pathlib import Path
 
-# Signal Vercel environment for config adjustments (/tmp writable, etc.)
+# Signal Vercel environment before importing settings/DB so /tmp/data is used
 os.environ.setdefault("VERCEL", "1")
 
 # Add project root directory to sys.path so 'ben' imports reliably
@@ -17,6 +13,3 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from ben.app import app  # noqa: E402
-
-# Vercel Python runtime looks for `app` (ASGI) or `handler`
-handler = app

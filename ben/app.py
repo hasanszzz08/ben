@@ -7,6 +7,7 @@ Serves:
 """
 
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -44,8 +45,16 @@ async def lifespan(application: FastAPI):
     else:
         logger.info(f"Anthropic Claude model: {mgr.default_model}")
 
+    # Start background local workflow scheduler (skipped on serverless Vercel)
+    if not os.getenv("VERCEL"):
+        from ben.scheduler.engine import start_scheduler
+        start_scheduler()
+
     yield
 
+    if not os.getenv("VERCEL"):
+        from ben.scheduler.engine import stop_scheduler
+        stop_scheduler()
     logger.info("BEN backend shutting down.")
 
 

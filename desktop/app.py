@@ -27,7 +27,7 @@ from PySide6.QtCore import (
     Qt, QUrl, QTimer, Signal, QObject, QSize
 )
 from PySide6.QtGui import (
-    QIcon, QPixmap, QPainter, QColor, QFont, QAction, QKeySequence
+    QIcon, QPixmap, QPainter, QColor, QFont, QAction, QKeySequence, QShortcut
 )
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -43,9 +43,27 @@ try:
 except Exception:
     HAS_KEYBOARD = False
 
+# Python Voice STT / TTS fallback helpers
+from ben.voice.listener import (
+    _sync_transcribe,
+    get_voice_config,
+    speak as python_tts_speak,
+    stop_speaking as python_tts_stop,
+    update_voice_config,
+)
+
 BACKEND_URL = "http://127.0.0.1:8000"
 STATUS_ENDPOINT = f"{BACKEND_URL}/api/chat/status"
 STOP_ENDPOINT = f"{BACKEND_URL}/api/chat/stop"
+VOICE_TOGGLE_ENDPOINT = f"{BACKEND_URL}/api/chat/voice/toggle"
+VOICE_STOP_ENDPOINT = f"{BACKEND_URL}/api/chat/voice/stop"
+MESSAGE_ENDPOINT = f"{BACKEND_URL}/api/chat/message"
+
+GLOBAL_SHORTCUTS = {
+    "summon": ["ctrl+shift+space", "alt+b"],
+    "voice": ["ctrl+shift+v"],
+    "emergency_stop": ["ctrl+shift+esc"],
+}
 
 
 def create_ben_icon(size: int = 64) -> QIcon:
@@ -72,8 +90,10 @@ def create_ben_icon(size: int = 64) -> QIcon:
 
 
 class HotkeyBridge(QObject):
-    """Bridge for cross-thread global hotkey signal."""
+    """Bridge for cross-thread global hotkey signals."""
     hotkey_triggered = Signal()
+    voice_triggered = Signal()
+    stop_triggered = Signal()
 
 
 class BENDesktopWindow(QMainWindow):
@@ -87,9 +107,13 @@ class BENDesktopWindow(QMainWindow):
         # Window state
         self.is_compact = True
         self.is_always_on_top = False
+        self.voice_muted = False
+        self.is_listening_voice = False
         self.backend_process = None
         self.hotkey_bridge = HotkeyBridge()
         self.hotkey_bridge.hotkey_triggered.connect(self.toggle_summon)
+        self.hotkey_bridge.voice_triggered.connect(self.trigger_voice_input)
+        self.hotkey_bridge.stop_triggered.connect(self.emergency_stop)
 
         # Base Geometry: Compact floating side-panel by default
         self.compact_size = QSize(440, 680)
@@ -99,6 +123,7 @@ class BENDesktopWindow(QMainWindow):
         self._setup_ui()
         self._setup_tray()
         self._setup_global_hotkeys()
+        self._setup_local_shortcuts()
 
         # Start backend health polling
         self.poll_timer = QTimer(self)
@@ -155,16 +180,61 @@ class BENDesktopWindow(QMainWindow):
 
         top_layout.addStretch()
 
-        # Emergency Stop Button
+        # Push-to-Talk Button (STT Input — Ctrl+Shift+V)
+        self.talk_btn = QPushButton("🎙 Talk")
+        self.talk_btn.setToolTip("Push-to-Talk Voice Input (Ctrl+Shift+V)")
+        self.talk_btn.setStyleSheet("""
+            QPushButton {
+                background: rgba(59, 130, 246, 0.16);
+                border: 1px solid rgba(59, 130, 246, 0.45);
+                color: #93c5fd;
+                border-radius: 6px;
+                padding: 4px 8px;
+                font-size: 11px;
+                font-weight: 700;
+            }
+            QPushButton:hover {
+                background: rgba(59, 130, 246, 0.32);
+                color: #ffffff;
+            }
+        """)
+        self.talk_btn.clicked.connect(self.trigger_voice_input)
+        top_layout.addWidget(self.talk_btn)
+
+        # Voice Mute/Unmute Toggle (TTS Output)
+        self.voice_toggle_btn = QPushButton("🔊")
+        self.voice_toggle_btn.setCheckable(True)
+        self.voice_toggle_btn.setChecked(True)
+        self.voice_toggle_btn.setToolTip("Toggle Voice Output (Mute / Unmute TTS)")
+        self.voice_toggle_btn.setStyleSheet("""
+            QPushButton {
+                background: rgba(245, 158, 11, 0.15);
+                border: 1px solid rgba(245, 158, 11, 0.4);
+                color: #fbbf24;
+                border-radius: 6px;
+                padding: 4px 8px;
+                font-size: 11px;
+                font-weight: 700;
+            }
+            QPushButton:!checked {
+                background: transparent;
+                border-color: rgba(148, 163, 184, 0.3);
+                color: #64748b;
+            }
+        """)
+        self.voice_toggle_btn.toggled.connect(self.toggle_voice_mute)
+        top_layout.addWidget(self.voice_toggle_btn)
+
+        # Emergency Stop Button (Ctrl+Shift+Esc)
         self.stop_btn = QPushButton("🛑 Stop")
-        self.stop_btn.setToolTip("Emergency Stop: Immediately cancel active generation / task")
+        self.stop_btn.setToolTip("Emergency Stop: Immediately cancel active generation & speech (Ctrl+Shift+Esc)")
         self.stop_btn.setStyleSheet("""
             QPushButton {
                 background: rgba(248, 113, 113, 0.15);
                 border: 1px solid rgba(248, 113, 113, 0.4);
                 color: #f87171;
                 border-radius: 6px;
-                padding: 4px 10px;
+                padding: 4px 8px;
                 font-size: 11px;
                 font-weight: 700;
             }
@@ -177,7 +247,7 @@ class BENDesktopWindow(QMainWindow):
         top_layout.addWidget(self.stop_btn)
 
         # Always on Top pin
-        self.pin_btn = QPushButton("📌 Pin")
+        self.pin_btn = QPushButton("📌")
         self.pin_btn.setCheckable(True)
         self.pin_btn.setToolTip("Toggle Always on Top")
         self.pin_btn.setStyleSheet("""
@@ -186,7 +256,7 @@ class BENDesktopWindow(QMainWindow):
                 border: 1px solid rgba(59, 130, 246, 0.2);
                 color: #8a9bbf;
                 border-radius: 6px;
-                padding: 4px 8px;
+                padding: 4px 7px;
                 font-size: 11px;
             }
             QPushButton:checked {
@@ -202,7 +272,7 @@ class BENDesktopWindow(QMainWindow):
         top_layout.addWidget(self.pin_btn)
 
         # Compact / Expanded Size Toggle
-        self.size_toggle_btn = QPushButton("⤢ Expand")
+        self.size_toggle_btn = QPushButton("⤢")
         self.size_toggle_btn.setToolTip("Switch between Compact companion and Full view")
         self.size_toggle_btn.setStyleSheet("""
             QPushButton {
@@ -210,7 +280,7 @@ class BENDesktopWindow(QMainWindow):
                 border: 1px solid rgba(59, 130, 246, 0.2);
                 color: #8a9bbf;
                 border-radius: 6px;
-                padding: 4px 8px;
+                padding: 4px 7px;
                 font-size: 11px;
             }
             QPushButton:hover {
@@ -255,7 +325,7 @@ class BENDesktopWindow(QMainWindow):
 
         bottom_layout.addStretch()
 
-        shortcut_label = QLabel("Hotkeys: Alt+B  |  Ctrl+Shift+Space")
+        shortcut_label = QLabel("Ctrl+Shift+Space | Ctrl+Shift+V (Voice) | Ctrl+Shift+Esc (Stop)")
         shortcut_label.setStyleSheet("color: #4a5a7a; font-size: 10px;")
         bottom_layout.addWidget(shortcut_label)
 
@@ -325,12 +395,18 @@ class BENDesktopWindow(QMainWindow):
             }
         """)
 
-        toggle_action = menu.addAction("Show / Hide BEN (Alt+B)")
+        toggle_action = menu.addAction("Show / Hide BEN (Ctrl+Shift+Space)")
         toggle_action.triggered.connect(self.toggle_summon)
+
+        voice_action = menu.addAction("🎙️ Push-to-Talk Voice (Ctrl+Shift+V)")
+        voice_action.triggered.connect(self.trigger_voice_input)
+
+        mute_action = menu.addAction("🔊 Mute / Unmute Voice Output")
+        mute_action.triggered.connect(lambda: self.voice_toggle_btn.toggle())
 
         menu.addSeparator()
 
-        stop_action = menu.addAction("🛑 Emergency Stop")
+        stop_action = menu.addAction("🛑 Emergency Stop (Ctrl+Shift+Esc)")
         stop_action.triggered.connect(self.emergency_stop)
 
         browser_action = menu.addAction("🌐 Open in Web Browser")
@@ -350,18 +426,37 @@ class BENDesktopWindow(QMainWindow):
             self.toggle_summon()
 
     def _setup_global_hotkeys(self):
-        """Register Alt+B and Ctrl+Shift+Space global summon shortcuts."""
+        """Register reliable Windows global hotkeys for Summon, Voice Input, and Emergency Stop."""
         if not HAS_KEYBOARD:
             return
 
-        def on_hotkey():
+        def on_summon():
             self.hotkey_bridge.hotkey_triggered.emit()
 
+        def on_voice():
+            self.hotkey_bridge.voice_triggered.emit()
+
+        def on_emergency_stop():
+            self.hotkey_bridge.stop_triggered.emit()
+
         try:
-            keyboard.add_hotkey("alt+b", on_hotkey, suppress=False)
-            keyboard.add_hotkey("ctrl+shift+space", on_hotkey, suppress=False)
+            for combo in GLOBAL_SHORTCUTS["summon"]:
+                keyboard.add_hotkey(combo, on_summon, suppress=False)
+            for combo in GLOBAL_SHORTCUTS["voice"]:
+                keyboard.add_hotkey(combo, on_voice, suppress=False)
+            for combo in GLOBAL_SHORTCUTS["emergency_stop"]:
+                keyboard.add_hotkey(combo, on_emergency_stop, suppress=False)
         except Exception as e:
             print(f"Warning: Could not register global keyboard hook: {e}")
+
+    def _setup_local_shortcuts(self):
+        """Register in-window Qt shortcuts as reliable fallback when focused."""
+        self._shortcut_summon = QShortcut(QKeySequence("Ctrl+Shift+Space"), self)
+        self._shortcut_summon.activated.connect(self.toggle_summon)
+        self._shortcut_voice = QShortcut(QKeySequence("Ctrl+Shift+V"), self)
+        self._shortcut_voice.activated.connect(self.trigger_voice_input)
+        self._shortcut_stop = QShortcut(QKeySequence("Ctrl+Shift+Esc"), self)
+        self._shortcut_stop.activated.connect(self.emergency_stop)
 
     def toggle_summon(self):
         """Summon or hide the floating companion window."""
@@ -378,10 +473,10 @@ class BENDesktopWindow(QMainWindow):
         flags = self.windowFlags()
         if checked:
             flags |= Qt.WindowStaysOnTopHint
-            self.pin_btn.setText("📌 Pinned")
+            self.pin_btn.setText("📌 On")
         else:
             flags &= ~Qt.WindowStaysOnTopHint
-            self.pin_btn.setText("📌 Pin")
+            self.pin_btn.setText("📌")
         self.setWindowFlags(flags)
         self.show()
 
@@ -389,22 +484,139 @@ class BENDesktopWindow(QMainWindow):
         """Toggle between compact companion and expanded view."""
         if self.is_compact:
             self.resize(self.expanded_size)
-            self.size_toggle_btn.setText("⤡ Compact")
+            self.size_toggle_btn.setText("⤡")
             self.is_compact = False
         else:
             self.resize(self.compact_size)
-            self.size_toggle_btn.setText("⤢ Expand")
+            self.size_toggle_btn.setText("⤢")
             self.is_compact = True
 
-    def emergency_stop(self):
-        """Trigger backend cancellation endpoint."""
-        def call_stop():
+    def toggle_voice_mute(self, enabled: bool):
+        """Toggle voice output (Mute/Unmute) for both desktop TTS and WebView."""
+        self.voice_muted = not enabled
+        update_voice_config(muted=self.voice_muted, tts_enabled=enabled)
+        self.voice_toggle_btn.setText("🔊" if enabled else "🔇")
+
+        if self.voice_muted:
+            python_tts_stop()
+
+        # Sync mute state into WebView if loaded
+        if self.stack.currentIndex() == 1:
+            js_val = "true" if enabled else "false"
+            self.web_view.page().runJavaScript(
+                f"if (typeof ttsEnabled !== 'undefined') {{ ttsEnabled = {js_val}; if (typeof updateTtsUi === 'function') updateTtsUi(); if (!{js_val} && window.speechSynthesis) window.speechSynthesis.cancel(); }}"
+            )
+
+        def call_toggle():
             try:
-                req = urllib.request.Request(STOP_ENDPOINT, data=b"{}", headers={"Content-Type": "application/json"})
-                with urllib.request.urlopen(req, timeout=3) as resp:
+                body = json.dumps({"muted": self.voice_muted}).encode("utf-8")
+                req = urllib.request.Request(
+                    VOICE_TOGGLE_ENDPOINT, data=body, headers={"Content-Type": "application/json"}
+                )
+                with urllib.request.urlopen(req, timeout=2):
                     pass
             except Exception:
                 pass
+
+        threading.Thread(target=call_toggle, daemon=True).start()
+
+    def trigger_voice_input(self):
+        """Summon window and trigger Push-to-Talk Voice Input (Python STT fallback + WebView)."""
+        if not self.isVisible() or self.isMinimized():
+            self.showNormal()
+            self.raise_()
+            self.activateWindow()
+
+        if self.is_listening_voice:
+            return
+
+        self.is_listening_voice = True
+        self.talk_btn.setText("🎙 Listen…")
+        self.status_dot.setText("● Listening…")
+        self.status_dot.setStyleSheet("color: #60a5fa; font-size: 11px; font-weight: 600;")
+
+        def run_stt():
+            res = _sync_transcribe(timeout_seconds=6, phrase_time_limit=10)
+            QTimer.singleShot(0, lambda: self._on_voice_transcribed(res))
+
+        threading.Thread(target=run_stt, daemon=True).start()
+
+    def _on_voice_transcribed(self, result: dict):
+        """Handle finished Push-to-Talk transcription on UI thread."""
+        self.is_listening_voice = False
+        self.talk_btn.setText("🎙 Talk")
+
+        transcript = (result or {}).get("transcript", "").strip()
+        if not result.get("success") or not transcript:
+            # Fall back to triggering browser Web Speech mic inside WebView if available
+            if self.stack.currentIndex() == 1:
+                self.web_view.page().runJavaScript(
+                    "if (typeof toggleListening === 'function') toggleListening();"
+                )
+            self.check_backend_status()
+            return
+
+        if self.stack.currentIndex() == 1:
+            escaped = json.dumps(transcript)
+            self.web_view.page().runJavaScript(
+                f"""
+                (function() {{
+                  var ta = document.getElementById('chat-textarea');
+                  if (ta) {{
+                    ta.value = {escaped};
+                    if (typeof resizeTextarea === 'function') resizeTextarea();
+                    if (typeof updateSendBtn === 'function') updateSendBtn();
+                    if (typeof sendMessage === 'function') sendMessage();
+                  }}
+                }})();
+                """
+            )
+        else:
+            def send_fallback():
+                try:
+                    body = json.dumps({"message": transcript}).encode("utf-8")
+                    req = urllib.request.Request(
+                        MESSAGE_ENDPOINT, data=body, headers={"Content-Type": "application/json"}
+                    )
+                    with urllib.request.urlopen(req, timeout=30) as resp:
+                        data = json.loads(resp.read().decode())
+                        reply = data.get("reply", "")
+                        if reply and not self.voice_muted:
+                            python_tts_speak(reply)
+                except Exception:
+                    pass
+                finally:
+                    QTimer.singleShot(0, self.check_backend_status)
+
+            threading.Thread(target=send_fallback, daemon=True).start()
+
+        self.check_backend_status()
+
+    def emergency_stop(self):
+        """Immediately cancel active agent generation AND cut off all speech playback."""
+        # 1. Cut off local Python TTS immediately
+        python_tts_stop()
+
+        # 2. Cut off WebView SpeechSynthesis + abort streaming immediately
+        if self.stack.currentIndex() == 1:
+            self.web_view.page().runJavaScript(
+                """
+                if (window.speechSynthesis) window.speechSynthesis.cancel();
+                if (typeof currentAbort !== 'undefined' && currentAbort) currentAbort.abort();
+                var sb = document.getElementById('stop-btn');
+                if (sb && typeof isGenerating !== 'undefined' && isGenerating) sb.click();
+                """
+            )
+
+        # 3. Trigger backend chat & voice cancellation endpoints
+        def call_stop():
+            for url in (STOP_ENDPOINT, VOICE_STOP_ENDPOINT):
+                try:
+                    req = urllib.request.Request(url, data=b"{}", headers={"Content-Type": "application/json"})
+                    with urllib.request.urlopen(req, timeout=3):
+                        pass
+                except Exception:
+                    pass
 
         threading.Thread(target=call_stop, daemon=True).start()
         self.status_dot.setText("● Stopped")

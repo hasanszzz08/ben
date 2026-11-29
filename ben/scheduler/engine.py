@@ -357,16 +357,35 @@ async def _run_workflow_logic(
         return f"Custom workflow '{workflow['name']}' executed successfully."
 
 
-async def _morning_planner(client_mgr: Any = None) -> str:
-    """Generate a prioritized daily action plan from goals and tasks."""
-    import json
+async def build_morning_plan(client_mgr: Any = None) -> Dict[str, Any]:
+    """Build a prioritized daily action plan from SQLite goals, projects, and tasks."""
     from ben.memory.models import CoreMemoryStore
 
     goals = CoreMemoryStore.list_all(active_only=True, category="goal")
     projects = CoreMemoryStore.list_all(active_only=True, category="project")
+    contexts = CoreMemoryStore.list_all(active_only=True, category="context")
     notes = CoreMemoryStore.list_all(active_only=True, category="note")
 
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    # Identify urgent items with deadlines or high-priority markers
+    deadline_keywords = ("deadline", "due", "urgent", "exam", "today", "tomorrow", "asap", "milestone")
+    prioritized_tasks: List[Dict[str, Any]] = []
+
+    for item in goals + projects + contexts:
+        text = item.get("content", "")
+        is_urgent = any(kw in text.lower() for kw in deadline_keywords)
+        priority = "high" if is_urgent or item.get("category") == "goal" else "medium"
+        prioritized_tasks.append({
+            "id": item["id"],
+            "category": item["category"],
+            "title": text,
+            "priority": priority,
+            "deadline_flagged": is_urgent,
+        })
+
+    # Sort high-priority and deadline-flagged tasks to the top
+    prioritized_tasks.sort(key=lambda t: (0 if t["deadline_flagged"] else 1, 0 if t["priority"] == "high" else 1))
 
     plan_lines = [f"# BEN Daily Planner — {today}\n"]
     plan_lines.append("## Active Goals")
@@ -383,49 +402,83 @@ async def _morning_planner(client_mgr: Any = None) -> str:
     else:
         plan_lines.append("  (No active projects)")
 
-    plan_lines.append("\n## Today's Action Items")
-    plan_lines.append("  - Review goals and prioritize top 3 tasks")
-    plan_lines.append("  - Check deadlines and upcoming milestones")
-    plan_lines.append("  - Block focused work time for priority items")
+    plan_lines.append("\n## Prioritized Action Plan")
+    if prioritized_tasks:
+        for i, task in enumerate(prioritized_tasks[:7], 1):
+            badge = "[URGENT]" if task["deadline_flagged"] else f"[{task['priority'].upper()}]"
+            plan_lines.append(f"  {i}. {badge} ({task['category']}) {task['title']}")
+    else:
+        plan_lines.append("  1. Review goals and prioritize top 3 tasks")
+        plan_lines.append("  2. Check deadlines and upcoming milestones")
+        plan_lines.append("  3. Block focused work time for priority items")
 
     if notes:
         plan_lines.append("\n## Notes & Context")
         for n in notes[:5]:
             plan_lines.append(f"  • {n['content']}")
 
-    # If AI client is available, generate an AI-enhanced plan
-    if client_mgr and client_mgr.is_configured:
+    ai_recommendations = None
+    if client_mgr and getattr(client_mgr, "is_configured", False):
         try:
-            context = "\n".join(plan_lines)
+            context_str = "\n".join(plan_lines)
             prompt = (
-                f"Based on these goals and projects, create a concise prioritized "
-                f"daily action plan with 3-5 specific tasks:\n\n{context}"
+                "Based on these goals and projects, create a concise prioritized "
+                f"daily action plan with 3-5 specific tasks:\n\n{context_str}"
             )
-            ai_plan = await asyncio.to_thread(
+            ai_recommendations = await asyncio.to_thread(
                 client_mgr.generate,
                 prompt=prompt,
                 max_tokens=500,
             )
-            plan_lines.append(f"\n## AI-Recommended Priority Tasks\n{ai_plan}")
-        except Exception as e:
-            plan_lines.append(f"\n(AI enhancement skipped: {e})")
+            plan_lines.append(f"\n## AI-Recommended Priority Tasks\n{ai_recommendations}")
+        except Exception as exc:
+            plan_lines.append(f"\n(AI enhancement skipped: {exc})")
 
-    return "\n".join(plan_lines)
+    return {
+        "date": today,
+        "goals_count": len(goals),
+        "projects_count": len(projects),
+        "prioritized_tasks": prioritized_tasks,
+        "ai_recommendations": ai_recommendations,
+        "markdown": "\n".join(plan_lines),
+    }
 
 
-async def _evening_review(client_mgr: Any = None) -> str:
-    """Generate an evening review prompt from today's log."""
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    log = DailyLogStore.get_day(today)
+async def _morning_planner(client_mgr: Any = None) -> str:
+    """Generate a prioritized daily action plan markdown string."""
+    plan = await build_morning_plan(client_mgr)
+    return plan["markdown"]
 
-    review_lines = [f"# BEN Evening Review — {today}\n"]
+
+async def build_evening_review(
+    client_mgr: Any = None,
+    target_date: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Inspect today's log + active goals and identify productivity bottlenecks."""
+    import json
+    from ben.memory.models import CoreMemoryStore
+
+    review_date = target_date or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    log = DailyLogStore.get_day(review_date)
+    goals = CoreMemoryStore.list_all(active_only=True, category="goal")
+    recent_logs = DailyLogStore.list_recent(days=7)
+
+    tasks: List[str] = []
+    bottlenecks: List[str] = []
+    prompt_questions = [
+        "What were your top completed tasks today?",
+        "Did anything block your focus or slow you down?",
+        "How would you rate today's progress (1-10)?",
+    ]
+
+    review_lines = [f"# BEN Evening Review — {review_date}\n"]
 
     if log:
-        import json
         try:
             tasks = json.loads(log.get("tasks_done", "[]"))
         except (json.JSONDecodeError, TypeError):
             tasks = []
+
         review_lines.append(f"## Tasks Completed: {len(tasks)}")
         for t in tasks:
             review_lines.append(f"  ✓ {t}")
@@ -435,36 +488,91 @@ async def _evening_review(client_mgr: Any = None) -> str:
             review_lines.append(f"\n## Mood: {log['mood']}")
         if log.get("score") is not None:
             review_lines.append(f"## Productivity Score: {log['score']}/10")
-    else:
-        review_lines.append("No daily log found for today.")
-        review_lines.append("Consider logging your progress: tasks done, mood, notes.")
 
-    # Check goal progress
-    from ben.memory.models import CoreMemoryStore
-    goals = CoreMemoryStore.list_all(active_only=True, category="goal")
+        # Identify bottlenecks
+        if len(tasks) == 0:
+            bottlenecks.append("No completed tasks were logged today.")
+        if log.get("score") is not None and log["score"] <= 4:
+            bottlenecks.append(f"Low productivity score ({log['score']}/10) — inspect blockers in schedule.")
+        if log.get("mood") in ("struggling", "bad"):
+            bottlenecks.append(f"Low energy/mood reported ('{log['mood']}') — consider lighter task batching tomorrow.")
+        notes_lower = (log.get("notes") or "").lower()
+        for blocker_word in ("blocked", "stuck", "distracted", "procrastinat", "tired", "delayed", "error"):
+            if blocker_word in notes_lower:
+                bottlenecks.append(f"Reported blocker keyword '{blocker_word}' in daily notes.")
+                break
+    else:
+        bottlenecks.append("Today's progress has not been logged yet.")
+        review_lines.append("No daily log found for today.")
+        review_lines.append("Prompt: Log your completed tasks, mood, and blockers using /api/workflows/daily-log.")
+
+    if goals and not tasks:
+        bottlenecks.append(f"{len(goals)} active goal(s) have no logged task completions today.")
+
+    if len(recent_logs) < 3:
+        bottlenecks.append("Logging consistency under 3 days in the past week — daily check-ins improve tracking.")
+
+    if bottlenecks:
+        review_lines.append("\n## Identified Bottlenecks")
+        for b in bottlenecks:
+            review_lines.append(f"  ! {b}")
+
     if goals:
         review_lines.append("\n## Goals Still Active")
         for g in goals:
             review_lines.append(f"  ○ {g['content']}")
 
-    return "\n".join(review_lines)
+    return {
+        "date": review_date,
+        "has_log": log is not None,
+        "tasks_completed": tasks,
+        "mood": log.get("mood") if log else None,
+        "score": log.get("score") if log else None,
+        "bottlenecks": bottlenecks,
+        "active_goals_count": len(goals),
+        "prompt_questions": prompt_questions,
+        "markdown": "\n".join(review_lines),
+    }
 
 
-async def _performance_analysis(client_mgr: Any = None) -> str:
-    """Generate weekly performance insights from daily logs."""
+async def _evening_review(client_mgr: Any = None) -> str:
+    """Generate an evening review markdown string."""
+    review = await build_evening_review(client_mgr)
+    return review["markdown"]
+
+
+async def build_performance_analysis(
+    client_mgr: Any = None,
+    days: int = 7,
+) -> Dict[str, Any]:
+    """Generate weekly performance insights from SQLite logs, goals, and activity."""
     import json
+    from collections import Counter
+    from ben.memory.models import CoreMemoryStore
 
+    days = max(1, min(90, int(days)))
     end_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    start_date = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%d")
+    start_date = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
 
     logs = DailyLogStore.get_range(start_date, end_date)
+    all_goals = CoreMemoryStore.list_all(category="goal")
+    active_goals = [g for g in all_goals if g.get("active")]
+    completed_goals_estimate = len(all_goals) - len(active_goals)
+
+    # Query recent session / message activity for study & coding consistency
+    with get_db() as db:
+        msg_row = db.execute(
+            "SELECT COUNT(*) FROM messages WHERE created_at >= ?",
+            (start_date,),
+        ).fetchone()
+        session_messages = msg_row[0] if msg_row else 0
 
     analysis_lines = [f"# BEN Performance Analysis — {start_date} to {end_date}\n"]
-    analysis_lines.append(f"## Days Logged: {len(logs)}/7\n")
+    analysis_lines.append(f"## Days Logged: {len(logs)}/{days}\n")
 
     total_tasks = 0
-    moods = []
-    scores = []
+    moods: List[str] = []
+    scores: List[int] = []
 
     for log in logs:
         try:
@@ -475,33 +583,73 @@ async def _performance_analysis(client_mgr: Any = None) -> str:
         if log.get("mood"):
             moods.append(log["mood"])
         if log.get("score") is not None:
-            scores.append(log["score"])
+            scores.append(int(log["score"]))
+
+    avg_score: Optional[float] = round(sum(scores) / len(scores), 2) if scores else None
+    trend = "insufficient_data"
+    if len(scores) >= 2:
+        half = max(1, len(scores) // 2)
+        first_avg = sum(scores[:half]) / half
+        second_avg = sum(scores[half:]) / len(scores[half:])
+        if second_avg - first_avg >= 0.5:
+            trend = "improving"
+        elif first_avg - second_avg >= 0.5:
+            trend = "declining"
+        else:
+            trend = "steady"
 
     analysis_lines.append(f"## Total Tasks Completed: {total_tasks}")
+    analysis_lines.append(f"## Active Goals: {len(active_goals)} (Archived/Completed: {completed_goals_estimate})")
+    analysis_lines.append(f"## Study/Coding Sessions Activity: {session_messages} messages")
 
-    if scores:
-        avg_score = sum(scores) / len(scores)
-        analysis_lines.append(f"## Average Productivity Score: {avg_score:.1f}/10")
+    if avg_score is not None:
+        analysis_lines.append(f"## Average Productivity Score: {avg_score:.1f}/10 (Trend: {trend})")
     else:
         analysis_lines.append("## Productivity Score: Not tracked")
 
+    mood_counts: Dict[str, int] = {}
+    dominant_mood: Optional[str] = None
     if moods:
-        from collections import Counter
-        mood_counts = Counter(moods)
-        most_common = mood_counts.most_common(1)[0][0] if mood_counts else "unknown"
-        analysis_lines.append(f"## Dominant Mood: {most_common}")
-        for mood, count in mood_counts.items():
+        counter = Counter(moods)
+        mood_counts = dict(counter)
+        dominant_mood = counter.most_common(1)[0][0]
+        analysis_lines.append(f"## Dominant Mood: {dominant_mood}")
+        for mood, count in counter.items():
             analysis_lines.append(f"  - {mood}: {count} day(s)")
 
-    analysis_lines.append("\n## Consistency")
-    if len(logs) >= 5:
-        analysis_lines.append("  ✓ Strong logging consistency this week!")
-    elif len(logs) >= 3:
-        analysis_lines.append("  ~ Moderate consistency. Try to log daily.")
+    consistency_ratio = len(logs) / days
+    if consistency_ratio >= 0.7:
+        consistency_label = "strong"
+        analysis_lines.append("\n## Consistency\n  ✓ Strong logging consistency this period!")
+    elif consistency_ratio >= 0.4:
+        consistency_label = "moderate"
+        analysis_lines.append("\n## Consistency\n  ~ Moderate consistency. Try to log daily.")
     else:
-        analysis_lines.append("  ✗ Low consistency. Consider setting daily reminders.")
+        consistency_label = "low"
+        analysis_lines.append("\n## Consistency\n  ✗ Low consistency. Consider setting daily reminders.")
 
-    return "\n".join(analysis_lines)
+    return {
+        "start_date": start_date,
+        "end_date": end_date,
+        "days_window": days,
+        "days_logged": len(logs),
+        "total_tasks_completed": total_tasks,
+        "active_goals_count": len(active_goals),
+        "completed_goals_count": completed_goals_estimate,
+        "average_score": avg_score,
+        "productivity_trend": trend,
+        "dominant_mood": dominant_mood,
+        "mood_breakdown": mood_counts,
+        "consistency": consistency_label,
+        "session_messages_count": session_messages,
+        "markdown": "\n".join(analysis_lines),
+    }
+
+
+async def _performance_analysis(client_mgr: Any = None) -> str:
+    """Generate weekly performance insights markdown string."""
+    report = await build_performance_analysis(client_mgr)
+    return report["markdown"]
 
 
 async def execute_workflow(workflow_id: str, client_mgr: Any = None) -> Dict[str, Any]:

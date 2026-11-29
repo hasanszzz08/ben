@@ -51,6 +51,7 @@ export class BenVisualEngine {
     this.spaceCanvas.width = Math.floor(this.spaceW * dpr);
     this.spaceCanvas.height = Math.floor(this.spaceH * dpr);
     if (this.sCtx) this.sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (this.orbVisible) this._setupOrbResolution();
   }
 
   _setupOrbResolution() {

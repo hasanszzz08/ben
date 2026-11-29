@@ -4,7 +4,7 @@ Enforces:
 1. Strict directory boundaries (approved workspaces allowlist only).
 2. Path traversal blocking (.., symlinks, absolute root escapes).
 3. Secret & credential isolation (never read .env, .git, SSH/TLS keys).
-4. System directory protection (C:\Windows, System32, Program Files).
+4. System directory protection (C:\\Windows, System32, Program Files).
 5. Application execution allowlist (no arbitrary shell or executables).
 6. Sanitized audit logging (no secrets or credential leakage).
 """

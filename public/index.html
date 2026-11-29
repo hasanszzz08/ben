@@ -1028,6 +1028,117 @@
       border-top: 1px solid rgba(255, 255, 255, 0.05);
     }
 
+    /* ── Phase 8: Scheduled Workflows, Daily Review & Sync Panels ─── */
+    .p8-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+    @media (max-width: 960px) {
+      .p8-grid { grid-template-columns: 1fr; }
+    }
+    .p8-panel {
+      background: rgba(18, 12, 34, 0.65);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), var(--glass-specular);
+    }
+    .p8-panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .p8-panel-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .p8-form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .p8-input, .p8-select, .p8-textarea {
+      background: rgba(10, 5, 20, 0.85);
+      color: #f3f4f6;
+      border: 1px solid var(--panel-border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 12.5px;
+      outline: none;
+    }
+    .p8-input:focus, .p8-select:focus, .p8-textarea:focus {
+      border-color: var(--accent-purple);
+    }
+    .wf-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 310px;
+      overflow-y: auto;
+    }
+    .wf-item {
+      background: rgba(28, 18, 52, 0.65);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .wf-item-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .wf-badge {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(168, 85, 247, 0.2);
+      color: #d8b4fe;
+    }
+    .wf-badge.paused {
+      background: rgba(148, 163, 184, 0.2);
+      color: #94a3b8;
+    }
+    .wf-output-box {
+      background: rgba(8, 5, 16, 0.88);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .btn-danger-pill {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    .btn-danger-pill:hover {
+      background: rgba(239, 68, 68, 0.3);
+      color: #fff;
+    }
+
     /* ── Slide-Out Memory Drawer ─────────────────────────────────── */
     .drawer-backdrop {
       position: fixed;
@@ -1547,9 +1658,15 @@
     <!-- Header Actions (Desktop) -->
     <div class="header-actions" id="desktop-header-actions">
       <!-- Voice Audio Toggle -->
-      <button class="btn-action" id="tts-toggle-btn" title="Toggle Voice Output">
+      <button class="btn-action" id="tts-toggle-btn" title="Toggle Voice Output (Mute / Unmute)">
         <span id="tts-icon">🔊</span>
         <span id="tts-label">Voice On</span>
+      </button>
+
+      <!-- Emergency Stop (Cancels generation & speech immediately) -->
+      <button class="btn-action btn-danger-pill" id="emergency-stop-btn" title="Emergency Stop: Cancel active run & speech (Ctrl+Shift+Esc)">
+        <span>🛑</span>
+        <span>Stop</span>
       </button>
 
       <!-- Status Indicator -->
@@ -1624,6 +1741,10 @@
         <button class="mobile-action-btn" id="mobile-tts-btn">
           <span id="mobile-tts-icon">🔊</span>
           <span id="mobile-tts-label">Voice On</span>
+        </button>
+        <button class="mobile-action-btn" id="mobile-stop-btn">
+          <span>🛑</span>
+          <span>Emergency Stop</span>
         </button>
         <button class="mobile-action-btn" id="mobile-memory-btn">
           <span>🧠</span>
@@ -1760,6 +1881,10 @@
           <button class="btn-action" id="theme-color-toggle" title="Toggle Amber Gold / Cyan Pulse Core">
             <span>⚡</span> Switch Core Energy
           </button>
+
+          <button class="btn-action btn-danger-pill" id="jarvis-stop-btn" title="Immediately stop speech and generation">
+            <span>🛑</span> Stop Speech
+          </button>
         </div>
       </div>
     </section>
@@ -1785,6 +1910,84 @@
           <span class="app-node active">🧠 SQLite Memory</span>
           <span class="app-node active">⚡ FastAPI Engine</span>
           <span class="app-node active">⚡ Claude 3.5 Sonnet</span>
+        </div>
+      </div>
+
+      <!-- Phase 8: Scheduled Workflows, Planning, Evening Review & Sync -->
+      <div class="p8-grid">
+        <!-- Left: Scheduled Workflows Manager -->
+        <div class="p8-panel">
+          <div class="p8-panel-head">
+            <span class="p8-panel-title">🗓️ Scheduled Workflows</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn-action" id="btn-seed-workflows" style="padding:5px 10px;font-size:11px;">✨ Seed Defaults</button>
+              <button class="btn-action" id="btn-refresh-workflows" style="padding:5px 10px;font-size:11px;">↻ Refresh</button>
+            </div>
+          </div>
+
+          <form id="create-workflow-form" class="p8-form-row">
+            <input class="p8-input" id="wf-name" type="text" placeholder="Workflow name (e.g. Daily Focus)" style="flex:1;min-width:150px;" required />
+            <select class="p8-select" id="wf-type">
+              <option value="morning_planner">Morning Planner</option>
+              <option value="evening_review">Evening Review</option>
+              <option value="performance_analysis">Performance Analysis</option>
+              <option value="custom">Custom</option>
+            </select>
+            <input class="p8-input" id="wf-hour" type="number" min="0" max="23" placeholder="Hr" style="width:60px;" title="Schedule Hour (0-23 UTC)" />
+            <input class="p8-input" id="wf-min" type="number" min="0" max="59" value="0" placeholder="Min" style="width:60px;" title="Schedule Minute (0-59)" />
+            <button type="submit" class="btn-action active" style="padding:7px 12px;font-size:12px;">+ Schedule</button>
+          </form>
+
+          <div id="workflows-list" class="wf-list">
+            <div style="color:var(--text-muted);font-size:12px;">Loading workflows…</div>
+          </div>
+        </div>
+
+        <!-- Right: Daily Planning, Evening Review, Performance & Device Sync -->
+        <div class="p8-panel">
+          <div class="p8-panel-head">
+            <span class="p8-panel-title">📊 Daily Planning, Review & Analysis</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button class="btn-action" id="btn-run-morning" style="padding:5px 10px;font-size:11px;">☀️ Morning Plan</button>
+              <button class="btn-action" id="btn-run-perf" style="padding:5px 10px;font-size:11px;">📈 Weekly Insights</button>
+            </div>
+          </div>
+
+          <!-- Evening Progress Review Logger -->
+          <form id="evening-review-form" style="display:flex;flex-direction:column;gap:8px;">
+            <input class="p8-input" id="er-tasks" type="text" placeholder="Completed tasks today (comma-separated)…" />
+            <div class="p8-form-row">
+              <select class="p8-select" id="er-mood" style="flex:1;">
+                <option value="great">Mood: Great</option>
+                <option value="good" selected>Mood: Good</option>
+                <option value="okay">Mood: Okay</option>
+                <option value="struggling">Mood: Struggling</option>
+                <option value="bad">Mood: Bad</option>
+              </select>
+              <input class="p8-input" id="er-score" type="number" min="1" max="10" value="8" style="width:80px;" title="Productivity Score 1-10" />
+              <button type="submit" class="btn-action active" style="padding:7px 12px;font-size:12px;">🌙 Log & Review</button>
+            </div>
+            <input class="p8-input" id="er-notes" type="text" placeholder="Notes or bottlenecks (optional)…" />
+          </form>
+
+          <div id="wf-output-box" class="wf-output-box">Run Morning Plan, Evening Review, Weekly Insights, or any scheduled workflow to inspect output here.</div>
+
+          <!-- Cross-Device Sync Status & Device Pairing -->
+          <div style="border-top:1px solid rgba(255,255,255,0.08);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+            <div class="p8-panel-head">
+              <span style="font-size:12.5px;font-weight:700;color:#c084fc;">🔐 Cross-Device Sync (Localhost Opt-In)</span>
+              <span id="sync-status-pill" style="font-size:11px;color:var(--text-muted);">Checking…</span>
+            </div>
+            <div class="p8-form-row">
+              <input class="p8-input" id="sync-device-name" type="text" placeholder="Device name (e.g. Pixel 9)" style="flex:1;min-width:130px;" />
+              <select class="p8-select" id="sync-device-perms">
+                <option value="read">read</option>
+                <option value="readwrite" selected>readwrite</option>
+              </select>
+              <button type="button" class="btn-action" id="btn-pair-device" style="padding:6px 10px;font-size:11px;">+ Issue Token</button>
+            </div>
+            <div id="sync-devices-list" style="font-size:11.5px;color:var(--text-muted);"></div>
+          </div>
         </div>
       </div>
 
@@ -1960,12 +2163,28 @@
       STREAM:        '/api/chat/stream',
       CLEAR:         '/api/chat/clear',
       STOP:          '/api/chat/stop',
+      VOICE_CONFIG:  '/api/chat/voice/config',
+      VOICE_TOGGLE:  '/api/chat/voice/toggle',
+      VOICE_STOP:    '/api/chat/voice/stop',
       SWITCH:        (id) => `/api/chat/switch/${id}`,
       MEMORIES:      '/api/memory/',
       MEMORY:        (id) => `/api/memory/${id}`,
       MEMORY_TOGGLE: (id) => `/api/memory/${id}/toggle`,
       CONVERSATIONS: '/api/memory/conversations/',
       CONVERSATION:  (id) => `/api/memory/conversations/${id}`,
+      WORKFLOWS:     '/api/workflows/',
+      WORKFLOW:      (id) => `/api/workflows/${id}`,
+      WORKFLOW_RUN:  (id) => `/api/workflows/${id}/run`,
+      WORKFLOW_PAUSE:(id) => `/api/workflows/${id}/pause`,
+      WORKFLOW_RESUME:(id) => `/api/workflows/${id}/resume`,
+      WORKFLOW_SEED: '/api/workflows/seed-defaults',
+      MORNING_PLAN:  '/api/workflows/morning-planner',
+      EVENING_REVIEW:'/api/workflows/evening-review',
+      PERF_ANALYSIS: '/api/workflows/performance-analysis',
+      SYNC_STATUS:   '/api/sync/status',
+      SYNC_DEVICES:  '/api/sync/devices',
+      SYNC_REGISTER: '/api/sync/register-device',
+      SYNC_REVOKE:   (id) => `/api/sync/revoke/${id}`,
     };
 
     // ── Global State ────────────────────────────────────────────────
@@ -2326,6 +2545,10 @@
       const viewId = `view-${viewName}`;
       const targetView = document.getElementById(viewId);
       if (targetView) targetView.classList.add('active');
+      if (viewName === 'workflows') {
+        loadWorkflows();
+        loadSyncState();
+      }
     }
 
     document.querySelectorAll('.nav-tab, .mobile-nav-item').forEach(tab => {
@@ -2634,15 +2857,46 @@
       }
     }
 
-    // ── Stop Generation ─────────────────────────────────────────────
-    stopBtn.addEventListener('click', async () => {
+    // ── Stop Generation & Emergency Speech Cutoff ───────────────────
+    async function emergencyStopAll() {
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+      if (isListening && recognition) {
+        try { recognition.stop(); } catch {}
+      }
       if (currentAbort) currentAbort.abort();
       try { await fetch(API.STOP, { method: 'POST' }); } catch {}
+      try { await fetch(API.VOICE_STOP, { method: 'POST' }); } catch {}
       isGenerating = false;
       stopBtn.classList.remove('visible');
       sendBtn.disabled = false;
       setJarvisState('STANDBY');
-      showToast('Generation cancelled.', '');
+      const dot = document.getElementById('status-dot');
+      if (dot && dot.classList.contains('speaking')) {
+        dot.className = 'status-dot online';
+      }
+      showToast('Emergency Stop: generation & speech halted.', '');
+    }
+
+    stopBtn.addEventListener('click', emergencyStopAll);
+    const headerStopBtn = document.getElementById('emergency-stop-btn');
+    if (headerStopBtn) headerStopBtn.addEventListener('click', emergencyStopAll);
+    const mobileStopBtn = document.getElementById('mobile-stop-btn');
+    if (mobileStopBtn) mobileStopBtn.addEventListener('click', () => {
+      closeMobileSidebar();
+      emergencyStopAll();
+    });
+    const jarvisStopBtn = document.getElementById('jarvis-stop-btn');
+    if (jarvisStopBtn) jarvisStopBtn.addEventListener('click', emergencyStopAll);
+
+    // Browser keyboard shortcuts (Ctrl+Shift+V Push-to-Talk, Ctrl+Shift+Escape Emergency Stop)
+    document.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'V' || e.key === 'v')) {
+        e.preventDefault();
+        toggleListening();
+      } else if (e.ctrlKey && e.shiftKey && e.key === 'Escape') {
+        e.preventDefault();
+        emergencyStopAll();
+      }
     });
 
     // ── New Conversation ────────────────────────────────────────────
@@ -2682,7 +2936,7 @@
       if (mLabel) mLabel.textContent = labelText;
     }
 
-    function toggleTts() {
+    async function toggleTts() {
       ttsEnabled = !ttsEnabled;
       updateTtsUi();
       if (ttsEnabled) {
@@ -2691,6 +2945,23 @@
         if (window.speechSynthesis) window.speechSynthesis.cancel();
         showToast('Voice output muted.', '');
       }
+      try {
+        await fetch(API.VOICE_TOGGLE, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ muted: !ttsEnabled }),
+        });
+      } catch {}
+    }
+
+    async function loadVoiceConfig() {
+      try {
+        const res = await fetch(API.VOICE_CONFIG);
+        if (!res.ok) return;
+        const cfg = await res.json();
+        ttsEnabled = Boolean(cfg.tts_enabled && !cfg.muted);
+        updateTtsUi();
+      } catch {}
     }
 
     document.getElementById('tts-toggle-btn').addEventListener('click', toggleTts);
@@ -2846,6 +3117,244 @@
       showToast('Loaded conversation session.', 'success');
     };
 
+    // ── Phase 8: Scheduled Workflows, Daily Review & Cross-Device Sync ─
+    function escapeHtmlSafe(str) {
+      return String(str || '').replace(/[&<>"']/g, ch => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+      ));
+    }
+
+    function setWorkflowOutput(text) {
+      const box = document.getElementById('wf-output-box');
+      if (box) box.textContent = text || '(No output)';
+    }
+
+    async function loadWorkflows() {
+      const container = document.getElementById('workflows-list');
+      if (!container) return;
+      try {
+        const res = await fetch(API.WORKFLOWS);
+        const data = await res.json();
+        const items = data.workflows || [];
+        if (items.length === 0) {
+          container.innerHTML = '<div style="color:var(--text-muted);font-size:12px;">No scheduled workflows yet. Click "Seed Defaults" or create one above.</div>';
+          return;
+        }
+        container.innerHTML = items.map(wf => {
+          const isEnabled = Boolean(wf.enabled);
+          const sched = wf.cron_hour !== null && wf.cron_hour !== undefined
+            ? `${String(wf.cron_hour).padStart(2, '0')}:${String(wf.cron_minute || 0).padStart(2, '0')} UTC`
+            : 'Manual';
+          return `
+            <div class="wf-item">
+              <div class="wf-item-top">
+                <div>
+                  <div style="font-size:13.5px;font-weight:700;color:#fff;">${escapeHtmlSafe(wf.name)}</div>
+                  <div style="font-size:11px;color:var(--text-dim);">${escapeHtmlSafe(wf.workflow_type)} · ${sched}</div>
+                </div>
+                <span class="wf-badge ${isEnabled ? '' : 'paused'}">${isEnabled ? 'Active' : 'Paused'}</span>
+              </div>
+              ${wf.description ? `<div style="font-size:12px;color:var(--text-muted);">${escapeHtmlSafe(wf.description)}</div>` : ''}
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="btn-action" style="padding:4px 9px;font-size:11px;" onclick="runWorkflowNow('${wf.id}')">▶ Run</button>
+                <button class="btn-action" style="padding:4px 9px;font-size:11px;" onclick="toggleWorkflowState('${wf.id}', ${isEnabled ? 'false' : 'true'})">
+                  ${isEnabled ? '⏸ Pause' : '▶ Resume'}
+                </button>
+                <button class="btn-action btn-danger-pill" style="padding:4px 9px;font-size:11px;" onclick="deleteWorkflowItem('${wf.id}')">🗑 Delete</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        container.innerHTML = `<div style="color:#fca5a5;font-size:12px;">Failed to load workflows.</div>`;
+      }
+    }
+
+    window.runWorkflowNow = async (id) => {
+      setWorkflowOutput('Running workflow…');
+      try {
+        const res = await fetch(API.WORKFLOW_RUN(id), { method: 'POST' });
+        const data = await res.json();
+        setWorkflowOutput(data.result || data.detail || JSON.stringify(data, null, 2));
+        showToast('Workflow executed.', 'success');
+        loadWorkflows();
+      } catch (err) {
+        setWorkflowOutput('Workflow execution failed.');
+        showToast('Failed to run workflow.', 'error');
+      }
+    };
+
+    window.toggleWorkflowState = async (id, enable) => {
+      try {
+        const endpoint = enable ? API.WORKFLOW_RESUME(id) : API.WORKFLOW_PAUSE(id);
+        await fetch(endpoint, { method: 'POST' });
+        showToast(enable ? 'Workflow resumed.' : 'Workflow paused.', 'success');
+        loadWorkflows();
+      } catch {
+        showToast('Could not update workflow.', 'error');
+      }
+    };
+
+    window.deleteWorkflowItem = async (id) => {
+      try {
+        await fetch(API.WORKFLOW(id), { method: 'DELETE' });
+        showToast('Workflow deleted.', '');
+        loadWorkflows();
+      } catch {
+        showToast('Could not delete workflow.', 'error');
+      }
+    };
+
+    const wfForm = document.getElementById('create-workflow-form');
+    if (wfForm) {
+      wfForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('wf-name').value.trim();
+        const wfType = document.getElementById('wf-type').value;
+        const hrVal = document.getElementById('wf-hour').value;
+        const minVal = document.getElementById('wf-min').value;
+        if (!name) return;
+        await fetch(API.WORKFLOWS, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name,
+            workflow_type: wfType,
+            cron_hour: hrVal === '' ? null : parseInt(hrVal, 10),
+            cron_minute: parseInt(minVal || '0', 10),
+          }),
+        });
+        document.getElementById('wf-name').value = '';
+        showToast('Scheduled workflow created.', 'success');
+        loadWorkflows();
+      });
+    }
+
+    const seedBtn = document.getElementById('btn-seed-workflows');
+    if (seedBtn) seedBtn.addEventListener('click', async () => {
+      await fetch(API.WORKFLOW_SEED, { method: 'POST' });
+      showToast('Default workflows seeded.', 'success');
+      loadWorkflows();
+    });
+
+    const refreshWfBtn = document.getElementById('btn-refresh-workflows');
+    if (refreshWfBtn) refreshWfBtn.addEventListener('click', loadWorkflows);
+
+    const morningBtn = document.getElementById('btn-run-morning');
+    if (morningBtn) morningBtn.addEventListener('click', async () => {
+      setWorkflowOutput('Generating Morning Daily Plan…');
+      const res = await fetch(API.MORNING_PLAN, { method: 'POST' });
+      const data = await res.json();
+      setWorkflowOutput(data.markdown || JSON.stringify(data, null, 2));
+      showToast('Morning plan generated.', 'success');
+    });
+
+    const perfBtn = document.getElementById('btn-run-perf');
+    if (perfBtn) perfBtn.addEventListener('click', async () => {
+      setWorkflowOutput('Analyzing weekly performance…');
+      const res = await fetch(API.PERF_ANALYSIS);
+      const data = await res.json();
+      setWorkflowOutput(data.markdown || JSON.stringify(data, null, 2));
+      showToast('Weekly analysis ready.', 'success');
+    });
+
+    const erForm = document.getElementById('evening-review-form');
+    if (erForm) {
+      erForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const tasksRaw = document.getElementById('er-tasks').value;
+        const tasks = tasksRaw.split(',').map(s => s.trim()).filter(Boolean);
+        const mood = document.getElementById('er-mood').value;
+        const score = parseInt(document.getElementById('er-score').value || '7', 10);
+        const notes = document.getElementById('er-notes').value.trim();
+
+        const res = await fetch(API.EVENING_REVIEW, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tasks_done: tasks, mood, score, notes }),
+        });
+        const data = await res.json();
+        setWorkflowOutput(data.markdown || JSON.stringify(data, null, 2));
+        showToast('Evening review logged & analyzed.', 'success');
+      });
+    }
+
+    async function loadSyncState() {
+      const pill = document.getElementById('sync-status-pill');
+      const list = document.getElementById('sync-devices-list');
+      if (!pill || !list) return;
+      try {
+        const [stRes, devRes] = await Promise.all([fetch(API.SYNC_STATUS), fetch(API.SYNC_DEVICES)]);
+        const st = await stRes.json();
+        const devs = (await devRes.json()).devices || [];
+        pill.textContent = `${st.bound_host || '127.0.0.1'} · ${st.active_devices || 0} active`;
+        if (devs.length === 0) {
+          list.textContent = 'No paired devices yet.';
+        } else {
+          list.innerHTML = devs.map(d => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;">
+              <span>${escapeHtmlSafe(d.device_name)} (${escapeHtmlSafe(d.permissions)}) ${d.revoked ? '· Revoked' : '· Active'}</span>
+              ${d.revoked ? '' : `<button class="btn-action" style="padding:2px 7px;font-size:10px;" onclick="revokeSyncDevice('${d.id}')">Revoke</button>`}
+            </div>
+          `).join('');
+        }
+      } catch {
+        pill.textContent = 'Unavailable';
+      }
+    }
+
+    window.revokeSyncDevice = async (id) => {
+      await fetch(API.SYNC_REVOKE(id), { method: 'POST' });
+      showToast('Device token revoked.', '');
+      loadSyncState();
+    };
+
+    const pairBtn = document.getElementById('btn-pair-device');
+    if (pairBtn) pairBtn.addEventListener('click', async () => {
+      const nameInput = document.getElementById('sync-device-name');
+      const name = nameInput.value.trim();
+      const perms = document.getElementById('sync-device-perms').value;
+      if (!name) return showToast('Enter a device name first.', 'error');
+      const res = await fetch(API.SYNC_REGISTER, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device_name: name, permissions: perms }),
+      });
+      const data = await res.json();
+      if (data.token) {
+        setWorkflowOutput(`Device Paired: ${data.device_name}\nPermissions: ${data.permissions}\nOne-Time Sync Token:\n${data.token}\n\nUse header X-Device-Token on /api/sync/export or /api/sync/import.`);
+        nameInput.value = '';
+        showToast('Device token issued — copy it from the output box.', 'success');
+        loadSyncState();
+      }
+    });
+
+    const addTaskBtn = document.getElementById('btn-add-task');
+    if (addTaskBtn) addTaskBtn.addEventListener('click', async () => {
+      const title = prompt('New BEN goal / task:');
+      if (!title || !title.trim()) return;
+      const cleaned = title.trim();
+      await fetch(API.MEMORIES, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: 'goal', content: cleaned }),
+      });
+      const todoCards = document.getElementById('cards-todo');
+      if (todoCards) {
+        const card = document.createElement('div');
+        card.className = 'kanban-card';
+        card.innerHTML = `
+          <div class="card-tags"><span class="card-tag product">Goal</span></div>
+          <div class="card-title">${escapeHtmlSafe(cleaned)}</div>
+          <div class="card-meta"><span>SQLite Memory</span><span>Active</span></div>
+        `;
+        todoCards.prepend(card);
+        const badge = document.getElementById('badge-todo');
+        if (badge) badge.textContent = String(todoCards.querySelectorAll('.kanban-card').length);
+      }
+      showToast('Task saved to BEN goals!', 'success');
+    });
+
     // ── Toast Notification Helper ───────────────────────────────────
     let toastTimeout = null;
     function showToast(msg, type = '') {
@@ -2859,6 +3368,7 @@
     // ── Initial Boot ────────────────────────────────────────────────
     (async function init() {
       await checkStatus();
+      await loadVoiceConfig();
       setInterval(checkStatus, 30000);
       textarea.focus();
     })();
